@@ -1,0 +1,1577 @@
+---
+title: "Untitled"
+output: html_document
+date: "2026-10-16"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# load packages
+```{r}
+library(tidyverse)
+library(tikzDevice)
+```
+
+# Delete everything in environment
+```{r}
+rm(list = setdiff(ls(), ""))
+```
+
+
+# Read csv data files
+
+```{r}
+# reads all files of one model in models_data (windows and linux, all ports)
+# and keeps only complete runs with trials 1 to 180
+read_model_runs <- function(cur_model) {
+  files <- list.files(
+    "models_data",
+    pattern = paste0("^display-timing-", cur_model, "-([0-9]+-)?(windows|linux)\\.csv$"),
+    full.names = TRUE
+  )
+  if (length(files) == 0) stop("No files of the model ", cur_model, " in models_data")
+
+  lapply(files, function(cur_file) {
+    df_file <- read.csv2(cur_file, sep = ";", header = FALSE, colClasses = "character") %>%
+      filter(V1 %in% as.character(1:180)) %>%
+      mutate(run = cumsum(V1 == "1")) %>% # each run starts with trial 1
+      group_by(run) %>%
+      mutate(complete = identical(V1, as.character(1:180))) %>%
+      ungroup()
+
+    print(paste0(
+      basename(cur_file), ": ", n_distinct(df_file$run[df_file$complete]), " complete runs, ",
+      n_distinct(df_file$run[!df_file$complete]), " incomplete runs removed"
+    ))
+
+    df_file %>%
+      filter(complete) %>%
+      select(-c(run, complete))
+  }) %>%
+    bind_rows()
+}
+```
+
+
+## No learning
+```{r}
+df_model_none <- read_model_runs("none")
+
+# filter and add ID column
+df_model_none <- df_model_none %>%
+  select(c(1, 4, 5, 11)) %>%
+  filter(as.character(.[[1]]) %in% as.character(1:180)) %>% 
+  mutate(ID = ceiling(row_number() / 180)) %>% 
+  mutate(block = rep(rep(1:6, each = 30), length(unique(ID)))) %>% 
+  mutate(block_combined = rep(rep(1:3, each = 60), length(unique(ID))))
+
+# rename
+colnames(df_model_none)[1:4] <- c("trial", "item", "feedback", "audio")
+
+# trial as numeric
+df_model_none$trial <- df_model_none$trial %>% as.numeric()
+
+# extract choice from audio
+df_model_none$choice <- sub("^[0-9]+:([^ |]+).*", "\\1", df_model_none$audio)
+
+# choice correct
+df_model_none$choice_correct <- ifelse(df_model_none$choice == df_model_none$item, TRUE, FALSE)
+
+# change order of columns
+df_model_none <- df_model_none %>% select(c(ID, trial, block, block_combined, feedback, item, choice, choice_correct, audio))
+
+
+# combine with row column info
+df_items <- read.csv2(file.path(dirname(dirname(getwd())), "items_order", "df_items_correct.csv")) 
+df_items$column <- 9 - df_items$column_mirrow
+df_items <- df_items %>% select(trial, block, row, column)
+
+df_model_none <- df_model_none %>% 
+  left_join(df_items, by = c("trial", "block"))
+```
+
+
+## Exact learning
+```{r}
+df_model_exact <- read_model_runs("exact")
+
+# filter and add ID column
+df_model_exact <- df_model_exact %>%
+  select(c(1, 4, 5, 11)) %>%
+  filter(as.character(.[[1]]) %in% as.character(1:180)) %>% 
+  mutate(ID = ceiling(row_number() / 180)) %>% 
+  mutate(block = rep(rep(1:6, each = 30), length(unique(ID)))) %>% 
+  mutate(block_combined = rep(rep(1:3, each = 60), length(unique(ID))))
+
+# rename
+colnames(df_model_exact)[1:4] <- c("trial", "item", "feedback", "audio")
+
+# trial as numeric
+df_model_exact$trial <- df_model_exact$trial %>% as.numeric()
+
+# extract choice from audio
+df_model_exact$choice <- sub("^[0-9]+:([^ |]+).*", "\\1", df_model_exact$audio)
+
+# choice correct
+df_model_exact$choice_correct <- ifelse(df_model_exact$choice == df_model_exact$item, TRUE, FALSE)
+
+# change order of columns
+df_model_exact <- df_model_exact %>% select(c(ID, trial, block, block_combined, feedback, item, choice, choice_correct, audio))
+
+
+# combine with row column info
+df_items <- read.csv2(file.path(dirname(dirname(getwd())), "items_order", "df_items_correct.csv")) 
+df_items$column <- 9 - df_items$column_mirrow
+df_items <- df_items %>% select(trial, block, row, column)
+
+df_model_exact <- df_model_exact %>% 
+  left_join(df_items, by = c("trial", "block"))
+```
+
+
+## Noisy learning
+```{r}
+df_model_noisy <- read_model_runs("noisy")
+
+# filter and add ID column
+df_model_noisy <- df_model_noisy %>%
+  select(c(1, 4, 5, 11)) %>%
+  filter(as.character(.[[1]]) %in% as.character(1:180)) %>% 
+  mutate(ID = ceiling(row_number() / 180)) %>% 
+  mutate(block = rep(rep(1:6, each = 30), length(unique(ID)))) %>% 
+  mutate(block_combined = rep(rep(1:3, each = 60), length(unique(ID))))
+
+# rename
+colnames(df_model_noisy)[1:4] <- c("trial", "item", "feedback", "audio")
+
+# trial as numeric
+df_model_noisy$trial <- df_model_noisy$trial %>% as.numeric()
+
+# extract choice from audio
+df_model_noisy$choice <- sub("^[0-9]+:([^ |]+).*", "\\1", df_model_noisy$audio)
+
+# choice correct
+df_model_noisy$choice_correct <- ifelse(df_model_noisy$choice == df_model_noisy$item, TRUE, FALSE)
+
+# change order of columns
+df_model_noisy <- df_model_noisy %>% select(c(ID, trial, block, block_combined, feedback, item, choice, choice_correct, audio))
+
+
+# combine with row column info
+df_items <- read.csv2(file.path(dirname(dirname(getwd())), "items_order", "df_items_correct.csv")) 
+df_items$column <- 9 - df_items$column_mirrow
+df_items <- df_items %>% select(trial, block, row, column)
+
+df_model_noisy <- df_model_noisy %>% 
+  left_join(df_items, by = c("trial", "block"))
+```
+
+
+## Learning only borders
+```{r}
+df_model_borders <- read_model_runs("outer")
+
+# filter and add ID column
+df_model_borders <- df_model_borders %>%
+  select(c(1, 4, 5, 11)) %>%
+  filter(as.character(.[[1]]) %in% as.character(1:180)) %>% 
+  mutate(ID = ceiling(row_number() / 180)) %>% 
+  mutate(block = rep(rep(1:6, each = 30), length(unique(ID)))) %>% 
+  mutate(block_combined = rep(rep(1:3, each = 60), length(unique(ID))))
+
+# rename
+colnames(df_model_borders)[1:4] <- c("trial", "item", "feedback", "audio")
+
+# trial as numeric
+df_model_borders$trial <- df_model_borders$trial %>% as.numeric()
+
+# extract choice from audio
+df_model_borders$choice <- sub("^[0-9]+:([^ |]+).*", "\\1", df_model_borders$audio)
+
+# choice correct
+df_model_borders$choice_correct <- ifelse(df_model_borders$choice == df_model_borders$item, TRUE, FALSE)
+
+# change order of columns
+df_model_borders <- df_model_borders %>% select(c(ID, trial, block, block_combined, feedback, item, choice, choice_correct, audio))
+
+
+# combine with row column info
+df_items <- read.csv2(file.path(dirname(dirname(getwd())), "items_order", "df_items_correct.csv")) 
+df_items$column <- 9 - df_items$column_mirrow
+df_items <- df_items %>% select(trial, block, row, column)
+
+df_model_borders <- df_model_borders %>% 
+  left_join(df_items, by = c("trial", "block"))
+```
+
+
+
+
+# Data summary and block accuracy per model
+
+```{r}
+text_size <- 7
+text_size_legend <- 7
+```
+
+
+## No learning
+```{r}
+df_model_no_learning <- df_model_none # own file for each model
+
+df_accuracy_ID <- df_model_no_learning %>% 
+  group_by(ID) %>% 
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+df_accuracy_no_learning <- df_model_no_learning %>%
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+df_model_no_learning$feedback_idx_names <- "No learning"
+
+df_accuracy_ID_no_learning <- df_accuracy_ID
+rm(df_accuracy_ID)
+
+
+
+df_split_block_no_learning <- df_model_no_learning %>% 
+  group_by(block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_split_block_no_learning, aes(x = block_combined, y = accuracy)) +
+  geom_point() +
+  geom_line() +
+  theme_bw()
+
+
+# difference mean accuracy model and human
+# 0.3476213 - 0.3318593
+# [1] 0.015762
+
+
+# df_split_block_no_learning <- df_model_no_learning %>% 
+#   group_by(block_combined) %>%
+#   summarise(
+#     accuracy = sum(choice_correct, na.rm = TRUE) / n()
+#   )
+# 
+# ggplot(df_split_block_no_learning, aes(x = block_combined, y = accuracy)) +
+#   geom_point() +
+#   scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+#   scale_x_continuous(limits = c(1, 3), breaks = seq(1, 3, 1)) +
+#   geom_line() +
+#   theme_bw()
+
+
+
+# grid accuracy plot
+
+df_split <- df_model_no_learning %>% 
+  group_by(row, column) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_split, aes(x = column, y = row, fill = accuracy)) +
+  geom_tile(color = "white") +
+  geom_text(
+    aes(label = round(accuracy, 2)), 
+    size = text_size / ggplot2::.pt) +
+  geom_text(
+    data = df_accuracy_no_learning,
+    aes(
+      x = (min(df_split$column) + max(df_split$column)) / 2,
+      y = Inf,
+      label = sprintf("%.2f", accuracy)
+    ),
+    inherit.aes = FALSE,
+    vjust = -1,
+    size = text_size / ggplot2::.pt
+  ) +
+  scale_fill_gradient(
+    low = "red",
+    high = "green",
+    limits = c(0, 1),
+    name = "Accuracy"
+  ) +
+  coord_equal() +
+  theme_minimal() +
+  scale_y_continuous(limits = c(1, 5), breaks = seq(1, 5, 1)) +
+  scale_y_reverse() +
+  scale_x_continuous(limits = c(0.5, 8.5), breaks = seq(1, 8, 1)) +
+  theme_bw(base_size = text_size, base_family = "serif") +
+  theme(
+    panel.grid = element_blank(),
+    legend.title = element_text(size = text_size),
+    legend.text = element_text(size = text_size_legend, margin = margin(0, 0, 0, 0)),
+    plot.title = element_text(size = text_size),
+    strip.text = element_text(size = text_size),
+    axis.text   = element_blank(),
+    axis.title  = element_blank(),
+    axis.ticks  = element_blank(),
+    legend.position = "none"
+  ) +
+  labs(
+    x = "",
+    y = "",
+    fill = ""
+  )
+
+ggsave(file.path("plots", "accuracy_grid_no_learning.png"), height = 10, width = 18)
+```
+
+
+## Exact learning with feedback
+```{r}
+df_model_learning <- df_model_exact # own file for each model
+
+feedback_order <- df_model_learning %>%
+  group_by(ID, block = (row_number() - 1) %/% 60) %>%
+  summarise(feedback = first(feedback), .groups = "drop") %>%
+  arrange(ID, "block_combined") %>%
+  group_by(ID) %>%
+  summarise(
+    feedback_order = paste(feedback, collapse = "_"),
+    .groups = "drop"
+  )
+
+df_model_learning <- df_model_learning %>%
+  left_join(feedback_order, by = "ID") %>%
+  mutate(
+    feedback_idx = recode(
+      feedback_order,
+      "none_yes_no_yes_no_object" = "group_1",
+      "none_yes_no_object_yes_no" = "group_2",
+      "yes_no_none_yes_no_object" = "group_3",
+      "yes_no_yes_no_object_none" = "group_4",
+      "yes_no_object_none_yes_no" = "group_5",
+      "yes_no_object_yes_no_none" = "group_6"
+    )
+  )
+
+df_model_learning$feedback_idx_names <- df_model_learning$feedback_idx %>% 
+  factor(
+    levels = c("group_1", "group_2", "group_3", "group_4", "group_5", "group_6"),
+    labels = c("None-YesNo-Detail", "None-Detail-YesNo", "YesNo-None-Detail", "YesNo-Detail-None", "Detail-None-YesNo", "Detail-YesNo-None")
+  )
+
+
+
+df_accuracy_ID_exact <- df_model_learning %>% 
+  group_by(ID) %>% 
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+df_accuracy_exact <- df_model_learning %>% 
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+
+
+df_accuracy_split <- df_model_learning %>% 
+  group_by(block_combined, feedback_idx_names) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_accuracy_split, aes(x = block_combined, y = accuracy, colour = feedback_idx_names)) +
+  geom_point() +
+  geom_line() +
+  theme_bw()
+
+
+df_split_block_learning <- df_model_learning %>% 
+  group_by(block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+ggplot(df_split_block_learning, aes(x = block_combined, y = accuracy)) +
+  geom_point() +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_x_continuous(limits = c(1, 3), breaks = seq(1, 3, 1)) +
+  geom_line() +
+  theme_bw()
+
+
+
+
+df_model_learning_combined <- df_model_learning
+
+df_model_learning_combined$feedback_idx_names <- "Exact learning"
+
+
+
+
+# grid accuracy plot
+
+df_split <- df_model_learning %>% 
+  group_by(row, column) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_split, aes(x = column, y = row, fill = accuracy)) +
+  geom_tile(color = "white") +
+  geom_text(
+    aes(label = round(accuracy, 2)), 
+    size = text_size / ggplot2::.pt) +
+  geom_text(
+    data = df_accuracy_exact,
+    aes(
+      x = (min(df_split$column) + max(df_split$column)) / 2,
+      y = Inf,
+      label = sprintf("%.2f", accuracy)
+    ),
+    inherit.aes = FALSE,
+    vjust = -1,
+    size = text_size / ggplot2::.pt
+  ) +
+  scale_fill_gradient(
+    low = "red",
+    high = "green",
+    limits = c(0, 1),
+    name = "Accuracy"
+  ) +
+  coord_equal() +
+  theme_minimal() +
+  scale_y_continuous(limits = c(1, 5), breaks = seq(1, 5, 1)) +
+  scale_y_reverse() +
+  scale_x_continuous(limits = c(0.5, 8.5), breaks = seq(1, 8, 1)) +
+  theme_bw(base_size = text_size, base_family = "serif") +
+  theme(
+    panel.grid = element_blank(),
+    legend.title = element_text(size = text_size),
+    legend.text = element_text(size = text_size_legend, margin = margin(0, 0, 0, 0)),
+    plot.title = element_text(size = text_size),
+    strip.text = element_text(size = text_size),
+    axis.text   = element_blank(),
+    axis.title  = element_blank(),
+    axis.ticks  = element_blank(),
+    legend.position = "none"
+  ) +
+  labs(
+    x = "",
+    y = "",
+    fill = ""
+  )
+
+ggsave(file.path("plots", "accuracy_grid_exact.png"), height = 10, width = 18)
+```
+
+
+## Noisy learning
+```{r}
+feedback_order <- df_model_noisy %>%
+  group_by(ID, block = (row_number() - 1) %/% 60) %>%
+  summarise(feedback = first(feedback), .groups = "drop") %>%
+  arrange(ID, "block_combined") %>%
+  group_by(ID) %>%
+  summarise(
+    feedback_order = paste(feedback, collapse = "_"),
+    .groups = "drop"
+  )
+
+df_model_noisy <- df_model_noisy %>%
+  left_join(feedback_order, by = "ID") %>%
+  mutate(
+    feedback_idx = recode(
+      feedback_order,
+      "none_yes_no_yes_no_object" = "group_1",
+      "none_yes_no_object_yes_no" = "group_2",
+      "yes_no_none_yes_no_object" = "group_3",
+      "yes_no_yes_no_object_none" = "group_4",
+      "yes_no_object_none_yes_no" = "group_5",
+      "yes_no_object_yes_no_none" = "group_6"
+    )
+  )
+
+df_model_noisy$feedback_idx_names <- df_model_noisy$feedback_idx %>% 
+  factor(
+    levels = c("group_1", "group_2", "group_3", "group_4", "group_5", "group_6"),
+    labels = c("None-YesNo-Detail", "None-Detail-YesNo", "YesNo-None-Detail", "YesNo-Detail-None", "Detail-None-YesNo", "Detail-YesNo-None")
+  )
+
+
+
+df_accuracy_ID_noisy <- df_model_noisy %>% 
+  group_by(ID) %>% 
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+df_accuracy_noisy <- df_model_noisy %>% 
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+
+
+df_accuracy_split <- df_model_noisy %>% 
+  group_by(block_combined, feedback_idx_names) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_accuracy_split, aes(x = block_combined, y = accuracy, colour = feedback_idx_names)) +
+  geom_point() +
+  geom_line() +
+  theme_bw()
+
+
+df_split_block_noisy <- df_model_noisy %>% 
+  group_by(block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+ggplot(df_split_block_noisy, aes(x = block_combined, y = accuracy)) +
+  geom_point() +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_x_continuous(limits = c(1, 3), breaks = seq(1, 3, 1)) +
+  geom_line() +
+  theme_bw()
+
+
+
+
+df_model_noisy_combined <- df_model_noisy
+
+df_model_noisy_combined$feedback_idx_names <- "Noisy learning"
+
+
+
+
+# grid accuracy plot
+
+df_split <- df_model_noisy %>% 
+  group_by(row, column) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_split, aes(x = column, y = row, fill = accuracy)) +
+  geom_tile(color = "white") +
+  geom_text(
+    aes(label = round(accuracy, 2)), 
+    size = text_size / ggplot2::.pt) +
+  geom_text(
+    data = df_accuracy_noisy,
+    aes(
+      x = (min(df_split$column) + max(df_split$column)) / 2,
+      y = Inf,
+      label = sprintf("%.2f", accuracy)
+    ),
+    inherit.aes = FALSE,
+    vjust = -1,
+    size = text_size / ggplot2::.pt
+  ) +
+  scale_fill_gradient(
+    low = "red",
+    high = "green",
+    limits = c(0, 1),
+    name = "Accuracy"
+  ) +
+  coord_equal() +
+  theme_minimal() +
+  scale_y_continuous(limits = c(1, 5), breaks = seq(1, 5, 1)) +
+  scale_y_reverse() +
+  scale_x_continuous(limits = c(0.5, 8.5), breaks = seq(1, 8, 1)) +
+  theme_bw(base_size = text_size, base_family = "serif") +
+  theme(
+    panel.grid = element_blank(),
+    legend.title = element_text(size = text_size),
+    legend.text = element_text(size = text_size_legend, margin = margin(0, 0, 0, 0)),
+    plot.title = element_text(size = text_size),
+    strip.text = element_text(size = text_size),
+    axis.text   = element_blank(),
+    axis.title  = element_blank(),
+    axis.ticks  = element_blank(),
+    legend.position = "none"
+  ) +
+  labs(
+    x = "",
+    y = "",
+    fill = ""
+  )
+
+ggsave(file.path("plots", "accuracy_grid_noisy.png"), height = 10, width = 18)
+```
+
+## Borders learning only
+```{r}
+feedback_order <- df_model_borders %>%
+  group_by(ID, block = (row_number() - 1) %/% 60) %>%
+  summarise(feedback = first(feedback), .groups = "drop") %>%
+  arrange(ID, "block_combined") %>%
+  group_by(ID) %>%
+  summarise(
+    feedback_order = paste(feedback, collapse = "_"),
+    .groups = "drop"
+  )
+
+df_model_borders <- df_model_borders %>%
+  left_join(feedback_order, by = "ID") %>%
+  mutate(
+    feedback_idx = recode(
+      feedback_order,
+      "none_yes_no_yes_no_object" = "group_1",
+      "none_yes_no_object_yes_no" = "group_2",
+      "yes_no_none_yes_no_object" = "group_3",
+      "yes_no_yes_no_object_none" = "group_4",
+      "yes_no_object_none_yes_no" = "group_5",
+      "yes_no_object_yes_no_none" = "group_6"
+    )
+  )
+
+df_model_borders$feedback_idx_names <- df_model_borders$feedback_idx %>% 
+  factor(
+    levels = c("group_1", "group_2", "group_3", "group_4", "group_5", "group_6"),
+    labels = c("None-YesNo-Detail", "None-Detail-YesNo", "YesNo-None-Detail", "YesNo-Detail-None", "Detail-None-YesNo", "Detail-YesNo-None")
+  )
+
+
+
+df_accuracy_ID_borders <- df_model_borders %>% 
+  group_by(ID) %>% 
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+df_accuracy_borders <- df_model_borders %>% 
+  summarise(
+    accuracy = sum(choice_correct) / n()
+  )
+
+
+
+df_accuracy_split <- df_model_borders %>% 
+  group_by(block_combined, feedback_idx_names) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_accuracy_split, aes(x = block_combined, y = accuracy, colour = feedback_idx_names)) +
+  geom_point() +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_x_continuous(limits = c(1, 3), breaks = seq(1, 3, 1)) +
+  geom_line() +
+  theme_bw()
+
+
+df_split_block_borders <- df_model_borders %>% 
+  group_by(block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+ggplot(df_split_block_borders, aes(x = block_combined, y = accuracy)) +
+  geom_point() +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_x_continuous(limits = c(1, 3), breaks = seq(1, 3, 1)) +
+  geom_line() +
+  theme_bw()
+
+
+
+
+df_model_borders_combined <- df_model_borders
+
+df_model_borders_combined$feedback_idx_names <- "Outer bounds learning"
+
+
+
+
+# grid accuracy plot
+
+df_split <- df_model_borders %>% 
+  group_by(row, column) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+ggplot(df_split, aes(x = column, y = row, fill = accuracy)) +
+  geom_tile(color = "white") +
+  geom_text(
+    aes(label = round(accuracy, 2)), 
+    size = text_size / ggplot2::.pt) +
+  geom_text(
+    data = df_accuracy_borders,
+    aes(
+      x = (min(df_split$column) + max(df_split$column)) / 2,
+      y = Inf,
+      label = sprintf("%.2f", accuracy)
+    ),
+    inherit.aes = FALSE,
+    vjust = -1,
+    size = text_size / ggplot2::.pt
+  ) +
+  scale_fill_gradient(
+    low = "red",
+    high = "green",
+    limits = c(0, 1),
+    name = "Accuracy"
+  ) +
+  coord_equal() +
+  theme_minimal() +
+  scale_y_continuous(limits = c(1, 5), breaks = seq(1, 5, 1)) +
+  scale_y_reverse() +
+  scale_x_continuous(limits = c(0.5, 8.5), breaks = seq(1, 8, 1)) +
+  theme_bw(base_size = text_size, base_family = "serif") +
+  theme(
+    panel.grid = element_blank(),
+    legend.title = element_text(size = text_size),
+    legend.text = element_text(size = text_size_legend, margin = margin(0, 0, 0, 0)),
+    plot.title = element_text(size = text_size),
+    strip.text = element_text(size = text_size),
+    axis.text   = element_blank(),
+    axis.title  = element_blank(),
+    axis.ticks  = element_blank(),
+    legend.position = "none"
+  ) +
+  labs(
+    x = "",
+    y = "",
+    fill = ""
+  )
+
+ggsave(file.path("plots", "accuracy_grid_borders.png"), height = 10, width = 18)
+```
+
+
+
+# Key data
+```{r}
+# No learning
+print("No learning:")
+df_accuracy_ID_no_learning$ID %>% unique() %>% length() # N
+
+df_accuracy_ID_no_learning$accuracy %>% range()
+df_accuracy_ID_no_learning$accuracy %>% mean()
+df_accuracy_ID_no_learning$accuracy %>% sd()
+
+
+df_split_block_no_learning$accuracy[3] - df_split_block_no_learning$accuracy[1]
+
+# mean improvement (imrovement by ID first)
+df_model_no_learning %>% 
+  group_by(ID, block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  ) %>% 
+  group_by(ID) %>% 
+  summarise(
+    improve = accuracy[block_combined == 3] - accuracy[block_combined == 1]
+  ) %>% 
+  select(improve) %>% 
+  unlist() %>% 
+  mean()
+
+
+
+
+# Exact learning
+print("Exact learning:")
+df_accuracy_ID_exact$ID %>% unique() %>% length() # N
+
+# per group
+df_model_learning %>% 
+  group_by(feedback_idx_names) %>% 
+  summarise(
+    N = n() / 180
+  )
+
+df_accuracy_ID_exact$accuracy %>% range()
+df_accuracy_ID_exact$accuracy %>% mean()
+df_accuracy_ID_exact$accuracy %>% sd()
+
+df_split_block_learning$accuracy[3] - df_split_block_learning$accuracy[1]
+
+# mean improvement (imrovement by ID first)
+df_model_learning %>% 
+  group_by(ID, block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  ) %>% 
+  group_by(ID) %>% 
+  summarise(
+    improve = accuracy[block_combined == 3] - accuracy[block_combined == 1]
+  ) %>% 
+  select(improve) %>% 
+  unlist() %>% 
+  mean()
+
+
+
+
+# Noisy learning
+print("Noisy learning:")
+df_accuracy_ID_noisy$ID %>% unique() %>% length() # N
+
+# per group
+df_model_noisy %>% 
+  group_by(feedback_idx_names) %>% 
+  summarise(
+    N = n() / 180
+  )
+
+df_accuracy_ID_noisy$accuracy %>% range()
+df_accuracy_ID_noisy$accuracy %>% mean()
+df_accuracy_ID_noisy$accuracy %>% sd()
+
+df_split_block_noisy$accuracy[3] - df_split_block_noisy$accuracy[1]
+
+# mean improvement (imrovement by ID first)
+df_model_noisy %>% 
+  group_by(ID, block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  ) %>% 
+  group_by(ID) %>% 
+  summarise(
+    improve = accuracy[block_combined == 3] - accuracy[block_combined == 1]
+  ) %>% 
+  select(improve) %>% 
+  unlist() %>% 
+  mean()
+
+
+
+# Border learning
+print("Outer bounds learning:")
+df_accuracy_ID_borders$ID %>% unique() %>% length() # N
+
+# per group
+df_model_borders %>% 
+  group_by(feedback_idx_names) %>% 
+  summarise(
+    N = n() / 180
+  )
+
+df_accuracy_ID_borders$accuracy %>% range()
+df_accuracy_ID_borders$accuracy %>% mean()
+df_accuracy_ID_borders$accuracy %>% sd()
+
+df_split_block_borders$accuracy[3] - df_split_block_borders$accuracy[1]
+
+# mean improvement (imrovement by ID first)
+df_model_borders %>% 
+  group_by(ID, block_combined) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  ) %>% 
+  group_by(ID) %>% 
+  summarise(
+    improve = accuracy[block_combined == 3] - accuracy[block_combined == 1]
+  ) %>% 
+  select(improve) %>% 
+  unlist() %>% 
+  mean()
+```
+
+
+
+
+# Compare model to data
+```{r}
+# read human data per block
+df_data <- read.csv2(file.path(str_c(getwd()), "df_block_combined_ID.csv")) %>% 
+  select(block_combined, accuracy, ID) %>% 
+  mutate(
+    feedback_idx_names = "Participants"
+  ) %>% 
+  group_by(block_combined, feedback_idx_names) %>% 
+  summarise(
+    accuracy = mean(accuracy)
+  ) # check accuracy per block
+
+df_data
+
+
+# human learning from first to third block
+human_learning <- df_data$accuracy[3] - df_data$accuracy[1]
+# human_learning <- df_data %>% 
+#   group_by(ID) %>% 
+#   summarise(
+#     improve = accuracy[block_combined == 3] - accuracy[block_combined == 1]
+#   ) %>% 
+#   select(improve) %>% 
+#   unlist() %>% 
+#   mean()
+
+N_human <- 22
+
+# function to get percentile of the human data compared to model generated samples
+get_percentile <- function(x, data) {
+  ecdf(data[!is.na(data)])(x) * 100
+}
+
+# number of random samples and participants per feedback order (preprocessed/df_participant.csv, without 16 and 17)
+N_samples <- 10000
+N_orders <- c(group_1 = 4, group_2 = 4, group_3 = 4, group_4 = 3, group_5 = 3, group_6 = 4)
+stopifnot(sum(N_orders) == N_human)
+
+# draws random samples of N_human runs, one row per drawn run with its accuracy in block 1 and 3
+# learning models: each sample has the same number of runs per feedback order as the human data
+# a run occurs at most once within a sample, but can be part of several samples
+draw_samples <- function(df_model) {
+  if (!"feedback_idx" %in% names(df_model)) df_model$feedback_idx <- "all" # no learning
+  n_draw <- if (all(df_model$feedback_idx == "all")) c(all = N_human) else N_orders
+
+  # accuracy per run
+  df_runs <- df_model %>%
+    filter(block_combined %in% c(1, 3)) %>%
+    group_by(ID, feedback_idx, block_combined) %>%
+    summarise(accuracy = sum(choice_correct) / n(), .groups = "drop") %>%
+    pivot_wider(names_from = block_combined, values_from = accuracy, names_prefix = "block_")
+
+  # rows of the drawn runs, one column per sample
+  set.seed(32) # same samples each time
+  drawn <- do.call(rbind, lapply(names(n_draw), function(cur_order) {
+    cur_rows <- which(df_runs$feedback_idx == cur_order)
+    replicate(N_samples, cur_rows[sample.int(length(cur_rows), n_draw[[cur_order]])])
+  }))
+  stopifnot(nrow(drawn) == N_human)
+
+  df_runs[as.vector(drawn), ] %>%
+    mutate(group = rep(1:N_samples, each = N_human), .before = 1)
+}
+```
+
+
+
+
+## No learning
+```{r}
+df_groups <- draw_samples(df_model_no_learning) # random samples
+
+
+# check if it worked
+df_groups$group %>% unique() %>% length()
+
+df_groups %>% 
+  group_by(ID) %>% 
+  summarise(
+    group = length(unique(group))
+  ) %>% 
+  select(group) %>% 
+  range() # each run can be part of several samples, min and max number of samples per run
+
+df_groups %>% 
+  group_by(group) %>% 
+  summarise(
+    IDs = length(unique(ID))
+  ) %>% 
+  select(IDs) %>% 
+  range() # same number of IDs in each group (22 = no ID twice in a sample)
+
+
+
+# show IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", "))
+
+# show number of IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  count(group, name = "n_IDs")
+
+# number of samples with exactly the same IDs as another sample (should be 0)
+df_groups %>%
+  arrange(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", ")) %>%
+  filter(duplicated(IDs)) %>%
+  nrow()
+
+df_accuracy_groups <- df_groups %>% 
+  group_by(group) %>% 
+  summarise( # accuracy per run is already calculated in draw_samples()
+    block_1 = mean(block_1),
+    block_3 = mean(block_3)
+  ) %>%
+  mutate(accuracy_diff = block_3 - block_1) 
+
+
+# 
+df_accuracy_groups$accuracy_diff %>% mean()
+df_accuracy_groups$accuracy_diff %>% range()
+df_accuracy_groups$accuracy_diff %>% quantile(., probs = c(0.05, 0.95), na.rm = TRUE)
+
+
+# val_data <- 0.044
+
+# options(digits = 22)
+get_percentile(human_learning, df_accuracy_groups$accuracy_diff)
+```
+
+
+## Exact learning
+```{r}
+id_data <- df_model_learning %>%
+  distinct(ID, feedback_order)
+
+# check if every ID only has one feedback_order
+id_data %>%
+  count(ID) %>%
+  filter(n > 1)
+
+
+df_groups <- draw_samples(df_model_learning) %>% # random samples
+  left_join(id_data, by = "ID")
+
+
+# number of IDs per group (22 = no ID twice in a sample)
+df_groups %>%
+  distinct(ID, group) %>%
+  count(group) %>%
+  summarise(
+    min = min(n),
+    max = max(n)
+  )
+
+# feedback orders per group
+# for each order, samples has to be N_samples, min and max have to be the planned number
+df_groups %>%
+  distinct(ID, group, feedback_idx, feedback_order) %>%
+  count(group, feedback_idx, feedback_order) %>%
+  group_by(feedback_idx, feedback_order) %>%
+  summarise(samples = n(), min = min(n), max = max(n), .groups = "drop") %>%
+  mutate(planned = N_orders[feedback_idx])
+
+# show IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", "))
+
+# show number of IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  count(group, name = "n_IDs")
+
+# number of samples with exactly the same IDs as another sample (should be 0)
+df_groups %>%
+  arrange(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", ")) %>%
+  filter(duplicated(IDs)) %>%
+  nrow()
+
+
+
+df_accuracy_groups <- df_groups %>% 
+  group_by(group) %>% 
+  summarise( # accuracy per run is already calculated in draw_samples()
+    block_1 = mean(block_1),
+    block_3 = mean(block_3)
+  ) %>%
+  mutate(accuracy_diff = block_3 - block_1) 
+
+
+# 
+df_accuracy_groups$accuracy_diff %>% mean()
+df_accuracy_groups$accuracy_diff %>% range()
+df_accuracy_groups$accuracy_diff %>% quantile(., probs = c(0.05, 0.95), na.rm = TRUE)
+
+
+# val_data <- 0.044
+
+# options(digits = 22)
+get_percentile(human_learning, df_accuracy_groups$accuracy_diff)
+```
+
+
+
+
+## Noisy learning
+```{r}
+id_data <- df_model_noisy %>%
+  distinct(ID, feedback_order)
+
+# check if every ID only has one feedback_order
+id_data %>%
+  count(ID) %>%
+  filter(n > 1)
+
+
+df_groups <- draw_samples(df_model_noisy) %>% # random samples
+  left_join(id_data, by = "ID")
+
+
+# number of IDs per group (22 = no ID twice in a sample)
+df_groups %>%
+  distinct(ID, group) %>%
+  count(group) %>%
+  summarise(
+    min = min(n),
+    max = max(n)
+  )
+
+# feedback orders per group
+# for each order, samples has to be N_samples, min and max have to be the planned number
+df_groups %>%
+  distinct(ID, group, feedback_idx, feedback_order) %>%
+  count(group, feedback_idx, feedback_order) %>%
+  group_by(feedback_idx, feedback_order) %>%
+  summarise(samples = n(), min = min(n), max = max(n), .groups = "drop") %>%
+  mutate(planned = N_orders[feedback_idx])
+
+# show IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", "))
+
+# show number of IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  count(group, name = "n_IDs")
+
+# number of samples with exactly the same IDs as another sample (should be 0)
+df_groups %>%
+  arrange(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", ")) %>%
+  filter(duplicated(IDs)) %>%
+  nrow()
+
+
+
+df_accuracy_groups <- df_groups %>% 
+  group_by(group) %>% 
+  summarise( # accuracy per run is already calculated in draw_samples()
+    block_1 = mean(block_1),
+    block_3 = mean(block_3)
+  ) %>%
+  mutate(accuracy_diff = block_3 - block_1) 
+
+
+ 
+df_accuracy_groups$accuracy_diff %>% mean()
+df_accuracy_groups$accuracy_diff %>% range()
+df_accuracy_groups$accuracy_diff %>% quantile(., probs = c(0.05, 0.95), na.rm = TRUE)
+
+
+
+# val_data <- 0.044
+
+# options(digits = 22)
+get_percentile(human_learning, df_accuracy_groups$accuracy_diff)
+```
+
+
+
+## Outer bounds learning
+```{r}
+id_data <- df_model_borders %>%
+  distinct(ID, feedback_order)
+
+# check if every ID only has one feedback_order
+id_data %>%
+  count(ID) %>%
+  filter(n > 1)
+
+
+df_groups <- draw_samples(df_model_borders) %>% # random samples
+  left_join(id_data, by = "ID")
+
+
+# number of IDs per group (22 = no ID twice in a sample)
+df_groups %>%
+  distinct(ID, group) %>%
+  count(group) %>%
+  summarise(
+    min = min(n),
+    max = max(n)
+  )
+
+# feedback orders per group
+# for each order, samples has to be N_samples, min and max have to be the planned number
+df_groups %>%
+  distinct(ID, group, feedback_idx, feedback_order) %>%
+  count(group, feedback_idx, feedback_order) %>%
+  group_by(feedback_idx, feedback_order) %>%
+  summarise(samples = n(), min = min(n), max = max(n), .groups = "drop") %>%
+  mutate(planned = N_orders[feedback_idx])
+
+# show IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", "))
+
+# show number of IDs per group
+df_groups %>%
+  distinct(group, ID) %>%
+  count(group, name = "n_IDs")
+
+# number of samples with exactly the same IDs as another sample (should be 0)
+df_groups %>%
+  arrange(group, ID) %>%
+  group_by(group) %>%
+  summarise(IDs = paste(ID, collapse = ", ")) %>%
+  filter(duplicated(IDs)) %>%
+  nrow()
+
+
+
+df_accuracy_groups <- df_groups %>% 
+  group_by(group) %>% 
+  summarise( # accuracy per run is already calculated in draw_samples()
+    block_1 = mean(block_1),
+    block_3 = mean(block_3)
+  ) %>%
+  mutate(accuracy_diff = block_3 - block_1) 
+
+
+df_accuracy_groups$accuracy_diff %>% mean()
+df_accuracy_groups$accuracy_diff %>% range()
+df_accuracy_groups$accuracy_diff %>% quantile(., probs = c(0.05, 0.95), na.rm = TRUE)
+
+
+
+# val_data <- 0.044
+
+# options(digits = 22)
+get_percentile(human_learning, df_accuracy_groups$accuracy_diff)
+```
+
+
+
+
+
+
+
+
+
+# Plots
+
+## All in 1 plot
+```{r}
+
+df_model_all <- rbind(
+  df_model_no_learning, 
+  df_model_learning_combined %>% select(-c(feedback_idx, feedback_order)), 
+  df_model_noisy_combined %>% select(-c(feedback_idx, feedback_order)), 
+  df_model_borders_combined %>% select(-c(feedback_idx, feedback_order))
+  )
+
+
+
+
+df_accuracy_split <- df_model_all %>% 
+  group_by(block_combined, feedback_idx_names) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+df_accuracy_split <- df_accuracy_split %>% 
+  rbind(df_data)
+
+df_accuracy_split$feedback_idx_names <- df_accuracy_split$feedback_idx_names %>% 
+  factor(
+    levels = c("Participants", "No learning", "Exact learning", "Noisy learning", "Outer bounds learning"), ordered = TRUE
+  )
+
+
+# individualise legend
+library(grid)
+library(cowplot)
+
+# colours in legend types
+legend_cols <- c(
+  "#A58AB8",
+  "#C18F8F",
+  "#C6A16B",
+  "#527A9E",
+  "#639C83"
+)
+
+legend_ltys <- c(
+  "solid",
+  "dashed",
+  "dotted",
+  "dotdash",
+  "longdash"
+)
+
+legend_labels <- levels(df_accuracy_split$feedback_idx_names)
+
+
+# original plot
+p_accuracy_learning <- ggplot(
+  df_accuracy_split,
+  aes(
+    x = block_combined,
+    y = accuracy,
+    colour = feedback_idx_names,
+    linetype = feedback_idx_names,
+    group = feedback_idx_names
+  )
+) +
+  geom_point(size = 1.5) +
+  geom_line(linewidth = 0.8) +
+  scale_colour_manual(
+    values = c(
+      "#A58AB8",  # goal
+      "#C18F8F",  # declarative
+      "#C6A16B",  # visual
+      "#527A9E",  # imaginal
+      "#639C83"  # vocal
+      # "#354F6B",  # Gruppe 6
+      # "#8C9B70",  # Gruppe 7
+      # "#7A7470"   # Gruppe 8
+    )
+  ) +
+  # scale_y_continuous(limits = c(0, 1), breaks = round(seq(0, 1, 0.2), 1)) +
+  scale_y_continuous(limits = c(0.30, 0.55), breaks = round(seq(0, 1, 0.05), 2)) +
+  scale_x_continuous(limits = c(1, 3), breaks = round(seq(1, 3, 1), 0)) +
+  scale_linetype_manual(
+    values = c(
+      "solid",
+      "dashed",
+      "dotted",
+      "dotdash",
+      "longdash",
+      "twodash"
+    )
+  ) +
+  theme_bw(base_size = text_size, base_family = "serif") +
+  theme(
+    axis.title = element_text(size = text_size),
+    axis.text = element_text(size = text_size),
+    legend.title = element_text(size = text_size),
+    legend.text = element_text(size = text_size_legend, margin = margin(0, 0, 0, 0)),
+    plot.title = element_text(size = text_size),
+    strip.text = element_text(size = text_size),
+    legend.position = "bottom",
+    legend.spacing.y = unit(0, "cm"),       # between rows
+    legend.key.height = unit(0.3, "cm"),    # height legend symbols
+    legend.key.width = unit(0.4, "cm")      # width legend symbols
+  ) +
+  guides(
+    colour = guide_legend(nrow = 2, byrow = TRUE)
+  ) +
+  theme(
+    legend.box = "vertical",
+    legend.spacing.x = unit(0.2, "cm")
+  ) +
+  labs(
+    x = "\nBlock",
+    y = "Accuracy\n",
+    colour = "",
+    linetype = ""
+  )
+
+p_accuracy_learning
+
+
+# legend elements position
+x_pos <- c(
+  0.22, 0.48, 0.73,  # erste Zeile: 3 Einträge
+  0.27, 0.56         # zweite Zeile: 2 Einträge
+)
+
+y_pos <- c(
+  0.70, 0.70, 0.70,
+  0.25, 0.25
+)
+
+# legend
+legend_custom <- ggdraw() +
+  draw_line(
+    x = c(x_pos[1] - 0.04, x_pos[1] - 0.01),
+    y = c(y_pos[1], y_pos[1]),
+    colour = legend_cols[1],
+    linewidth = 0.8
+  ) +
+  draw_text(
+    legend_labels[1],
+    x = x_pos[1] + 0.01,
+    y = y_pos[1],
+    hjust = 0,
+    size = text_size_legend,
+    family = "serif"
+  )
+
+for (i in 2:5) {
+  legend_custom <- legend_custom +
+    draw_line(
+      x = c(x_pos[i] - 0.04, x_pos[i] - 0.01),
+      y = c(y_pos[i], y_pos[i]),
+      colour = legend_cols[i],
+      linewidth = 0.8,
+      linetype = legend_ltys[i]
+    ) +
+    draw_text(
+      legend_labels[i],
+      x = x_pos[i] + 0.01,
+      y = y_pos[i],
+      hjust = 0,
+      size = text_size_legend,
+      family = "serif"
+    )
+}
+
+
+# clean original plot (no legend)
+p_accuracy_learning_clean <- p_accuracy_learning +
+  theme(legend.position = "none")
+
+
+# add legend to plot
+p_accuracy_learning_final <- plot_grid(
+  p_accuracy_learning_clean,
+  legend_custom,
+  ncol = 1,
+  rel_heights = c(1, 0.15)
+)
+
+p_accuracy_learning_final
+
+
+
+
+
+
+
+ggsave(file.path("plots", "accuracy_learning.png"), height = 5, width = 7)
+
+
+
+
+tikz(
+  file = file.path("plots", "accuracy_learning.tex"),
+  width = 2.8,
+  height = 2.8,
+  standAlone = FALSE,
+  pointsize = 8
+)
+
+print(p_accuracy_learning_final)
+
+dev.off()
+
+```
+
+
+
+
+## Plot grid accuracy including saving
+```{r}
+# stop("No LaTeX yet")
+
+df_split <- df_model_no_learning %>% 
+  group_by(row, column) %>%
+  summarise(
+    accuracy = sum(choice_correct, na.rm = TRUE) / n()
+  )
+
+
+gg_grid <- ggplot(df_split, aes(x = column, y = row, fill = accuracy)) +
+  geom_tile(color = "white") +
+  geom_text(
+    aes(label = round(accuracy, 2)), 
+    # size = 3, 
+    size = text_size / ggplot2::.pt) +
+  # scale_fill_gradient(
+  #   low = "red",
+  #   high = "green",
+  #   name = "Accuracy"
+  # ) +
+  geom_text(
+    data = df_accuracy_no_learning,
+    aes(
+      x = (min(df_split$column) + max(df_split$column)) / 2,
+      y = Inf,
+      label = sprintf("%.2f", accuracy)
+    ),
+    inherit.aes = FALSE,
+    vjust = -1,
+    size = text_size / ggplot2::.pt
+  ) +
+  scale_fill_gradient(
+    low = "red",
+    high = "green",
+    limits = c(0, 1),
+    name = "Accuracy"
+  ) +
+  coord_equal() +
+  theme_minimal() +
+  scale_y_continuous(limits = c(1, 5), breaks = seq(1, 5, 1)) +
+  scale_y_reverse() +
+  # scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  scale_x_continuous(limits = c(0.5, 8.5), breaks = seq(1, 8, 1)) +
+  theme_bw(base_size = text_size, base_family = "serif") +
+  theme(
+    panel.grid = element_blank(),
+    # axis.title = element_text(size = text_size),
+    # axis.text = element_text(size = text_size),
+    legend.title = element_text(size = text_size),
+    legend.text = element_text(size = text_size_legend, margin = margin(0, 0, 0, 0)),
+    plot.title = element_text(size = text_size),
+    strip.text = element_text(size = text_size),
+    axis.text   = element_blank(),
+    axis.title  = element_blank(),
+    axis.ticks  = element_blank(),
+    legend.position = "none",
+    # legend.spacing.y = unit(0, "cm"),       # between rows
+    # legend.key.height = unit(0.3, "cm"),    # height legend symbols
+    # legend.key.width = unit(0.4, "cm")      # width legend symbols
+  ) +
+  # labs(
+  #   x = "\nColumn",
+  #   y = "Row\n",
+  #   fill = "Accuracy"
+  # ) +
+  labs(
+    x = "",
+    y = "",
+    fill = ""
+  )
+
+gg_grid
+
+ggsave(file.path("plots", "accuracy_grid.png"), height = 10, width = 18)
+
+
+tikz(
+  file = "plots/accuracy_grid.tex",
+  width = 2.8,
+  height = 1.8,
+  standAlone = FALSE,
+  pointsize = 8
+)
+
+print(gg_grid)
+
+dev.off()
+
+
+
+
+
+```
+
