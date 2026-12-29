@@ -1,5 +1,6 @@
 ---
-title: "Untitled"
+title: "Analysing model and human performance"
+author: Rebecca von Engelhardt
 output: html_document
 date: "2026-10-16"
 editor_options: 
