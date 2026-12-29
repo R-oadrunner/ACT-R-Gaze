@@ -6,6 +6,7 @@ ACT-R must be installed and opened. Afterwards, you must run (in this order)...
 1. python eye_render.py
 2. python prepare_images.py
 3. python -i perception.py
+
 and then start your model with "start()"
 
 In the perception.py file, the feedback order can be adjusted using the ID.
